@@ -1,0 +1,5 @@
+.gradle/
+build/
+storage-local/
+*.log
+.env

@@ -6,7 +6,7 @@
 | Thành phần | Công nghệ / Version | Vai trò | Trạng thái |
 |---|---|---|---|
 | Android App | Kotlin `2.2.10`, AGP `9.4.1`, Compose BOM `2025.05.00`, Material 3 `1.4.0`, Navigation 3 `1.2.2`, `kotlinx-serialization-json 1.9.0` (`minSdk = 26`, `compileSdk = 36`, `targetSdk = 36`, `applicationId = com.aihealthy.app`) | Mobile client | Đã có project buildable, 13 màn hình (`0.1.0-ui`), `android\gradlew.bat` riêng và APK debug đã build |
-| Backend | Kotlin, Spring Boot (Modular Monolith, `com.aihealthy.backend`) | REST API `/api/v1`, business logic | Khung thư mục; chưa có Gradle/Maven project |
+| Backend | Kotlin `2.1.20`, Spring Boot `3.4.5`, Gradle `8.13`, Java `21` (Modular Monolith, `com.aihealthy.backend`) | REST API `/api/v1`, business logic | Đã khởi tạo Gradle wrapper, cấu trúc 8 module (31 sub-package), entry point & smoke test PASS |
 | Database | PostgreSQL + Flyway | Lưu trữ 17 bảng & migrations/seed data | Chưa có docker-compose / SQL migration |
 | AI Orchestrator | Python (AWS Lambda + Amazon API Gateway) | AI Router (`/scan`, `/coach`), fallback, G-Eval | Khung thư mục; chưa có `pyproject.toml`/requirements |
 | AI Models | EC2 Ollama/vLLM `Llama-3.1-8B-Instruct` (Primary Text) + `Gemini 2.0 Flash API` (Vision & Text Fallback) | Nhận diện thực phẩm & AI Coach | Thiết kế theo SRS mục 12.2 |
@@ -29,7 +29,8 @@
 | Build Android Debug APK | `.\android\gradlew.bat -p android assembleDebug` | Output tại `android/app/build/outputs/apk/debug/app-debug.apk` (đã có file build sẵn `0.1.0-ui`) |
 | Build Android Release APK | `.\android\gradlew.bat -p android assembleRelease` | Chưa cấu hình `signingConfigs`, `isMinifyEnabled = false` |
 | Android Unit Tests | `.\android\gradlew.bat -p android testDebugUnitTest` | Đã xác minh **PASS** ngày `2026-12-25` (`BUILD SUCCESSFUL` — `ValidationRulesTest`, `EnergyCalculationsTest`, `TopLevelBackStackTest`, `FoodItemAndJournalTest`) |
-| Backend / AI Orchestrator | *Chưa khởi tạo* | Chờ thêm `build.gradle.kts` (`backend/`) và dependency file (`ai-orchestrator/`) |
+| Backend Unit Tests | `.\backend\gradlew.bat -p backend test` | Đã xác minh **PASS** ngày `2026-12-25` (`BUILD SUCCESSFUL` — `BackendSetupSmokeTest`) |
+| AI Orchestrator | *Chưa khởi tạo* | Chờ thêm dependency file (`ai-orchestrator/`) |
 | Run dev | *Chưa khởi tạo* | Chờ thêm `infra/docker/` cho PostgreSQL và entry points |
 | Build | *Chưa khởi tạo* | Chưa có file build |
 | Unit tests | *Chưa khởi tạo* | Chưa có test runner |
