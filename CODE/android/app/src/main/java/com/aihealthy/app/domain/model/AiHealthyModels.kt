@@ -1,6 +1,7 @@
 package com.aihealthy.app.domain.model
 
 import androidx.compose.runtime.Immutable
+import com.aihealthy.app.domain.usecase.ValidationRules
 
 enum class BiologicalSex(val label: String) {
     MALE("Nam"),
@@ -338,7 +339,7 @@ data class AiConversationSummary(
 data class UserProfile(
     val fullName: String,
     val email: String,
-    val age: Int,
+    val birthDate: String,
     val sex: BiologicalSex,
     val heightCm: Int,
     val currentWeightKg: Double,
@@ -349,4 +350,8 @@ data class UserProfile(
     val calorieFloorMode: CalorieFloorMode,
     val minCalorieFloorKcal: Int,
     val aiImageConsentGranted: Boolean
-)
+) {
+    /** Age in completed years derived dynamically from ISO-8601 [birthDate]. */
+    val age: Int
+        get() = ValidationRules.calculateAge(birthDate) ?: 0
+}

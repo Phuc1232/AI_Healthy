@@ -3,9 +3,9 @@ package com.aihealthy.app.core.design.motion
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -18,13 +18,20 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.InteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.runtime.getValue
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import com.aihealthy.app.core.navigation.AuthRoute
 import com.aihealthy.app.core.navigation.BottomNavTab
 import com.aihealthy.app.core.navigation.HomeRoute
@@ -216,22 +223,111 @@ object AiHealthyMotion {
 }
 
 /**
- * Draw-phase-only tactile press scale feedback tuned for 120 Hz displays.
- * Reads scale inside graphicsLayer to avoid recomposing the subtree.
+ * Draw/layer-phase-only tactile press scale feedback implemented with [Modifier.Node]
+ * to eliminate `Modifier.composed` subcomposition overhead and enable node reuse.
  */
 fun Modifier.pressScale(
     interactionSource: InteractionSource,
     pressedScale: Float = 0.965f
-): Modifier = composed {
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) pressedScale else 1f,
-        animationSpec = spring(dampingRatio = 0.65f, stiffness = 520f),
-        label = "pressScale"
-    )
-    this.graphicsLayer {
-        scaleX = scale
-        scaleY = scale
+): Modifier = this then PressScaleElement(interactionSource, pressedScale)
+
+private data class PressScaleElement(
+    val interactionSource: InteractionSource,
+    val pressedScale: Float
+) : ModifierNodeElement<PressScaleNode>() {
+    override fun create(): PressScaleNode = PressScaleNode(interactionSource, pressedScale)
+
+    override fun update(node: PressScaleNode) {
+        node.updateParams(interactionSource, pressedScale)
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "pressScale"
+        properties["interactionSource"] = interactionSource
+        properties["pressedScale"] = pressedScale
+    }
+}
+
+private class PressScaleNode(
+    private var interactionSource: InteractionSource,
+    private var pressedScale: Float
+) : Modifier.Node(), LayoutModifierNode {
+
+    private val scaleAnim = Animatable(1f)
+    private var collectJob: Job? = null
+    private var activePressCount = 0
+
+    override val shouldAutoInvalidate: Boolean
+        get() = false
+
+    override fun onAttach() {
+        startCollecting()
+    }
+
+    override fun onReset() {
+        collectJob?.cancel()
+        collectJob = null
+        activePressCount = 0
+        coroutineScope.launch { scaleAnim.snapTo(1f) }
+    }
+
+    override fun onDetach() {
+        collectJob?.cancel()
+        collectJob = null
+        activePressCount = 0
+    }
+
+    fun updateParams(newSource: InteractionSource, newPressedScale: Float) {
+        val sourceChanged = interactionSource !== newSource
+        interactionSource = newSource
+        pressedScale = newPressedScale
+        if (sourceChanged && isAttached) {
+            activePressCount = 0
+            startCollecting()
+        }
+    }
+
+    private fun startCollecting() {
+        collectJob?.cancel()
+        collectJob = coroutineScope.launch {
+            interactionSource.interactions.collect { interaction ->
+                when (interaction) {
+                    is PressInteraction.Press -> {
+                        activePressCount++
+                        animateTo(pressedScale)
+                    }
+                    is PressInteraction.Release, is PressInteraction.Cancel -> {
+                        activePressCount = (activePressCount - 1).coerceAtLeast(0)
+                        if (activePressCount == 0) {
+                            animateTo(1f)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun animateTo(target: Float) {
+        coroutineScope.launch {
+            scaleAnim.animateTo(
+                targetValue = target,
+                animationSpec = spring(dampingRatio = 0.65f, stiffness = 520f)
+            )
+        }
+    }
+
+    override fun MeasureScope.measure(
+        measurable: Measurable,
+        constraints: Constraints
+    ): MeasureResult {
+        val placeable = measurable.measure(constraints)
+        return layout(placeable.width, placeable.height) {
+            placeable.placeWithLayer(0, 0) {
+                val currentScale = scaleAnim.value
+                scaleX = currentScale
+                scaleY = currentScale
+            }
+        }
     }
 }
 

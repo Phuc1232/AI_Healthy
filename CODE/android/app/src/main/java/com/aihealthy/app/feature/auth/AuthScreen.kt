@@ -1,6 +1,5 @@
 package com.aihealthy.app.feature.auth
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,6 +12,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -33,7 +33,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -63,39 +65,45 @@ fun AuthScreen(
     modifier: Modifier = Modifier
 ) {
     var isRegisterMode by remember { mutableStateOf(initialRegisterMode) }
-    var fullName by remember { mutableStateOf(prefilledName) }
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var passwordVisible by remember { mutableStateOf(false) }
-
-    var nameError by remember { mutableStateOf<String?>(null) }
-    var emailError by remember { mutableStateOf<String?>(null) }
-    var passwordError by remember { mutableStateOf<String?>(null) }
-
-    fun validateAndSubmit() {
-        nameError = if (isRegisterMode && fullName.isBlank()) "Vui lòng nhập họ tên" else null
-        emailError = when {
-            email.isBlank() -> "Vui lòng nhập email"
-            !email.contains("@") || !email.contains(".") -> "Email chưa đúng định dạng"
-            else -> null
-        }
-        passwordError = ValidationRules.validatePassword(password)
-        if (nameError == null && emailError == null && passwordError == null) {
-            onSubmitSuccess(isRegisterMode)
-        }
-    }
+    val scrollState = rememberScrollState()
 
     AiHealthyBackground(world = ScreenWorld.AUTH, modifier = modifier) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = AiHealthySpacing.ScreenHorizontal, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .verticalScroll(scrollState)
+                .padding(horizontal = AiHealthySpacing.ScreenHorizontal, vertical = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            AuthHeader(isRegisterMode = isRegisterMode)
+
+            if (!setupSummaryNote.isNullOrBlank()) {
+                InlineBanner(message = setupSummaryNote, tone = BannerTone.SUCCESS)
+            }
+
+            if (!serverError.isNullOrBlank()) {
+                InlineBanner(message = serverError, tone = BannerTone.ERROR)
+            }
+
+            // Typing state is isolated inside AuthFormContent so keystrokes do not recompose
+            // AiHealthyBackground, AuthHeader, or banners above.
+            AuthFormContent(
+                isRegisterMode = isRegisterMode,
+                isLoading = isLoading,
+                prefilledName = prefilledName,
+                onToggleMode = { isRegisterMode = !isRegisterMode },
+                onSubmitSuccess = onSubmitSuccess
+            )
+        }
+    }
+}
+
+@Composable
+private fun AuthHeader(isRegisterMode: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Spacer(Modifier.height(8.dp))
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -127,15 +135,42 @@ fun AuthScreen(
             style = MaterialTheme.typography.bodyMedium,
             color = AiHealthyColors.TextSecondary
         )
+    }
+}
 
-        if (!setupSummaryNote.isNullOrBlank()) {
-            InlineBanner(message = setupSummaryNote, tone = BannerTone.SUCCESS)
+@Composable
+private fun AuthFormContent(
+    isRegisterMode: Boolean,
+    isLoading: Boolean,
+    prefilledName: String,
+    onToggleMode: () -> Unit,
+    onSubmitSuccess: (isRegister: Boolean) -> Unit
+) {
+    val focusManager = LocalFocusManager.current
+    var fullName by remember { mutableStateOf(prefilledName) }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
+
+    var nameError by remember { mutableStateOf<String?>(null) }
+    var emailError by remember { mutableStateOf<String?>(null) }
+    var passwordError by remember { mutableStateOf<String?>(null) }
+
+    fun validateAndSubmit() {
+        nameError = if (isRegisterMode && fullName.isBlank()) "Vui lòng nhập họ tên" else null
+        emailError = when {
+            email.isBlank() -> "Vui lòng nhập email"
+            !email.contains("@") || !email.contains(".") -> "Email chưa đúng định dạng"
+            else -> null
         }
-
-        if (!serverError.isNullOrBlank()) {
-            InlineBanner(message = serverError, tone = BannerTone.ERROR)
+        passwordError = ValidationRules.validatePassword(password)
+        if (nameError == null && emailError == null && passwordError == null) {
+            focusManager.clearFocus()
+            onSubmitSuccess(isRegisterMode)
         }
+    }
 
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (isRegisterMode) {
             AppTextField(
                 value = fullName,
@@ -145,6 +180,7 @@ fun AuthScreen(
                 },
                 label = "Họ và tên",
                 leadingIcon = Icons.Rounded.Person,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 errorMessage = nameError,
                 enabled = !isLoading
             )
@@ -159,7 +195,7 @@ fun AuthScreen(
             label = "Email",
             placeholder = "ten@example.com",
             leadingIcon = Icons.Rounded.Email,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
             errorMessage = emailError,
             enabled = !isLoading
         )
@@ -172,7 +208,8 @@ fun AuthScreen(
             },
             label = "Mật khẩu",
             leadingIcon = Icons.Rounded.Lock,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { validateAndSubmit() }),
             visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
             trailingIcon = {
                 IconButton(onClick = { passwordVisible = !passwordVisible }) {
@@ -208,10 +245,10 @@ fun AuthScreen(
             )
             TextButton(
                 onClick = {
-                    isRegisterMode = !isRegisterMode
                     nameError = null
                     emailError = null
                     passwordError = null
+                    onToggleMode()
                 },
                 enabled = !isLoading
             ) {
@@ -222,7 +259,6 @@ fun AuthScreen(
                 )
             }
         }
-    }
     }
 }
 

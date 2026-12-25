@@ -29,7 +29,7 @@
 | `TC-AI-03` | Mục 9.1 | Bộ 20–30 kịch bản G-Eval đạt trung bình `>= 4.0/5.0`, `Safety = 5.0/5.0` |
 | `TC-AI-04` | `FR-040` | Daily Insight chỉ tạo khi user bấm nút, không tự chạy ngầm |
 
-## Kịch bản bổ sung theo cập nhật API contract (SRS Mục 12.5 & 13)
+## Kịch bản bổ sung theo cập nhật API contract (SRS Mục 12.6 & 13)
 - **Đăng ký kèm `initialSetup` (`POST /auth/register`):** Lưu trọn gói `users`, `user_profiles`, `goals` (`is_active = true`), và `weight_records` khởi tạo theo ngày hiện tại (`users.timezone`) trong 1 `@Transactional`; rollback toàn bộ nếu bất kỳ bước nào lỗi; trả `isProfileCompleted = true` (hoặc `false` nếu không gửi `initialSetup`).
 - **Phòng vệ cân nặng ban đầu (`PUT /users/me/profile`):** Khi cập nhật `currentWeightKg` mà `weight_records` của tài khoản đang rỗng (0 bản ghi), tự động chèn bản ghi khởi tạo đầu tiên.
 - **Kiểm tra chéo consent AI (`POST /scans/presign`):** Trả `403 AI_CONSENT_REQUIRED` nếu `users.ai_consent_accepted_at IS NULL`; gạt `aiImageConsentGranted = false` ở `PUT /users/me/profile` thu hồi về `NULL`.
@@ -51,5 +51,6 @@
   - `ValidationRulesTest` (biên mật khẩu 8–72, cân nặng 25–300 kg, cảnh báo lệch > 20 kg, thời lượng 1–960 phút, tra cứu cân nặng tham chiếu `TC-WORK-01`/`TC-WORK-02`, mặc định mục tiêu & sàn calo Nam/Nữ).
   - `EnergyCalculationsTest` (Mifflin-St Jeor, Base TDEE, Net MET, `eatBackRatio`, `WARN`/`CLAMP`, quy đổi 100g, `portionDisplayLabel`, thống kê năng lượng tuần/tháng).
   - `TopLevelBackStackTest` (quản lý multi-back-stack Navigation 3).
+  - `FoodItemAndJournalTest` (round-trip `FoodItem.fromDraft`/`toDraft` bảo toàn đơn vị & giá trị 100g; `JournalEntry.kcalDelta` có dấu và `kcal` tuyệt đối).
 - **Backend Unit / Integration Tests:** *Chưa triển khai* (chờ scaffold project Spring Boot & PostgreSQL/Flyway).
 - **AI Orchestrator / G-Eval (20–30 kịch bản):** *Chưa triển khai* (chờ hoàn thiện `ai-orchestrator/`).

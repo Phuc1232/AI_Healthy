@@ -53,6 +53,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -158,26 +159,43 @@ fun AppTopBar(
 fun PastOrTodayDatePickerDialog(
     initialIsoDate: String,
     onDateSelected: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    minIsoDate: String? = null,
+    maxIsoDate: String? = null
 ) {
-    val todayUtcMillis = remember {
-        java.time.LocalDate.now().atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+    val today = remember { java.time.LocalDate.now() }
+    val maxDate = remember(maxIsoDate, today) {
+        maxIsoDate?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+            ?.takeIf { !it.isAfter(today) }
+            ?: today
     }
-    val initialMillis = remember(initialIsoDate, todayUtcMillis) {
-        runCatching {
+    val minDate = remember(minIsoDate) {
+        minIsoDate?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+    }
+    val maxUtcMillis = remember(maxDate) {
+        maxDate.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+    }
+    val minUtcMillis = remember(minDate) {
+        minDate?.atStartOfDay(java.time.ZoneOffset.UTC)?.toInstant()?.toEpochMilli()
+    }
+    val initialMillis = remember(initialIsoDate, minUtcMillis, maxUtcMillis) {
+        val raw = runCatching {
             java.time.LocalDate.parse(initialIsoDate)
                 .atStartOfDay(java.time.ZoneOffset.UTC)
                 .toInstant()
                 .toEpochMilli()
-                .coerceAtMost(todayUtcMillis)
-        }.getOrDefault(todayUtcMillis)
+        }.getOrDefault(maxUtcMillis)
+        raw.coerceIn(minUtcMillis ?: Long.MIN_VALUE, maxUtcMillis)
     }
     val pickerState = rememberDatePickerState(
         initialSelectedDateMillis = initialMillis,
-        selectableDates = remember(todayUtcMillis) {
+        selectableDates = remember(minUtcMillis, maxUtcMillis, minDate, maxDate) {
             object : SelectableDates {
-                override fun isSelectableDate(utcTimeMillis: Long): Boolean = utcTimeMillis <= todayUtcMillis
-                override fun isSelectableYear(year: Int): Boolean = year <= java.time.LocalDate.now().year
+                override fun isSelectableDate(utcTimeMillis: Long): Boolean =
+                    utcTimeMillis <= maxUtcMillis && (minUtcMillis == null || utcTimeMillis >= minUtcMillis)
+
+                override fun isSelectableYear(year: Int): Boolean =
+                    year <= maxDate.year && (minDate == null || year >= minDate.year)
             }
         }
     )
@@ -507,6 +525,7 @@ fun AppTextField(
     leadingIcon: ImageVector? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
     enabled: Boolean = true
 ) {
@@ -531,6 +550,7 @@ fun AppTextField(
             singleLine = singleLine,
             minLines = minLines,
             keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
             visualTransformation = visualTransformation,
             shape = RoundedCornerShape(16.dp),
             colors = OutlinedTextFieldDefaults.colors(

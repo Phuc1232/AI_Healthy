@@ -33,7 +33,7 @@ object DemoUiDataSource {
     val sampleProfile = UserProfile(
         fullName = "Minh Anh",
         email = "minhanh@example.com",
-        age = 24,
+        birthDate = "2002-05-15",
         sex = BiologicalSex.FEMALE,
         heightCm = 162,
         currentWeightKg = 57.6,

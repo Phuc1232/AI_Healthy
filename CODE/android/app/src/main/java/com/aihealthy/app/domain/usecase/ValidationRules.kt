@@ -3,6 +3,7 @@ package com.aihealthy.app.domain.usecase
 import com.aihealthy.app.domain.model.BiologicalSex
 import com.aihealthy.app.domain.model.WeightRecord
 import java.time.LocalDate
+import java.time.Period
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 
@@ -45,6 +46,33 @@ object ValidationRules {
         password.length < PASSWORD_MIN_LENGTH -> "Mật khẩu cần tối thiểu $PASSWORD_MIN_LENGTH ký tự"
         password.length > PASSWORD_MAX_LENGTH -> "Mật khẩu tối đa $PASSWORD_MAX_LENGTH ký tự"
         else -> null
+    }
+
+    /**
+     * Computes completed years of age from an ISO-8601 [birthDateIso] (`yyyy-MM-dd`).
+     * Returns null when the string is invalid or in the future relative to [today].
+     */
+    fun calculateAge(
+        birthDateIso: String,
+        today: LocalDate = LocalDate.now()
+    ): Int? {
+        val birthDate = parseIsoDateOrNull(birthDateIso) ?: return null
+        if (birthDate.isAfter(today)) return null
+        return Period.between(birthDate, today).years
+    }
+
+    /**
+     * Validates an ISO-8601 birth date against SRS age bounds ([AGE_MIN]..[AGE_MAX]).
+     */
+    fun validateBirthDate(
+        birthDateIso: String,
+        today: LocalDate = LocalDate.now()
+    ): String? {
+        val age = calculateAge(birthDateIso, today)
+            ?: return "Vui lòng chọn ngày sinh hợp lệ"
+        return if (age !in AGE_MIN..AGE_MAX) {
+            "Độ tuổi hợp lệ từ $AGE_MIN đến $AGE_MAX tuổi (hiện tại: $age tuổi)"
+        } else null
     }
 
     fun validateWeightKg(weightKg: Double?): String? = when {

@@ -14,7 +14,7 @@
 | Nhóm | Method & Endpoint | Trạng thái | Ghi chú |
 |---|---|---|---|
 | Auth | `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout` | MVP | `POST /auth/register` nhận `email`, `password`, `fullName` và object tùy chọn `initialSetup` (hồ sơ + mục tiêu + cân nặng ban đầu) để lưu trọn gói trong 1 `@Transactional`, trả kèm `isProfileCompleted`. Refresh Token lưu hash SHA-256, hỗ trợ rotation & revocation (`FR-001`, `FR-002`, `NFR-004`, `NFR-005`). |
-| Auth | `POST /auth/forget_password` | **Deferred (triển khai sau)** | Xuất hiện ở SRS trang 45 dạng viết thường `post`, chưa đặc tả chi tiết luồng; đã xác nhận để giai đoạn sau. |
+| Auth | `POST /auth/forget_password` | **Deferred (triển khai sau)** | Đánh dấu `(Deferred)` tại SRS trang 45; chưa đặc tả chi tiết luồng, triển khai ở giai đoạn sau. |
 | User & Goal | `GET / PUT /users/me/profile`, `GET / PUT /users/me/goals`, `DELETE /users/me` | MVP | Profile bổ sung `aiImageConsentGranted` (boolean, map xuống `users.ai_consent_accepted_at`; trả kèm `aiConsentAcceptedAt` chỉ đọc; gạt `false` thu hồi về `NULL`). Phòng vệ ở `PUT /users/me/profile`: nếu cập nhật `currentWeightKg` mà `weight_records` đang rỗng (0 bản ghi) thì tự tạo bản ghi cân nặng khởi tạo đầu tiên. Goals có `targetWeightKg`, `eat_back_ratio` (`0.50`/`0.75`/`1.00`), `calorie_floor_mode` (`WARN`/`CLAMP`), `min_calorie_floor_kcal`. `DELETE /users/me` xóa đồng bộ DB + ảnh S3 (`NFR-020`). |
 | AI Food Scan | `POST /scans/presign`, `POST /scans/analyze`, `POST /scans/{analysisId}/confirm`, `POST /scans/{analysisId}/cancel` | MVP | `POST /scans/presign` kiểm tra chéo `users.ai_consent_accepted_at IS NULL` → trả `403 AI_CONSENT_REQUIRED` (`NFR-018`). Upload `temp/` → Confirm copy/move sang `meals/{user_id}/{meal_id}.jpg`. `items[].foodId` cho phép nullable khi gửi kèm `customFood` inline (tự tạo `USER_CUSTOM` + 4 dòng `food_nutrients` trong cùng `@Transactional`); nếu `foodId != null` nhưng ghi đè dinh dưỡng thì ghi vào snapshot `meal_items`, không sửa món gốc `foods`. |
 | Foods & Meals | `GET / POST /foods`, `DELETE /foods/{id}`, `GET /meals?date=YYYY-MM-DD`, `POST /meals`, `PUT / DELETE /meals/{id}`, `PATCH / DELETE /meals/{mealId}/items/{itemId}` | MVP | Hỗ trợ món chuẩn (`VN_TABLE`, `USDA`) & `USER_CUSTOM`. `GET /meals` lọc theo `?date=YYYY-MM-DD` (hỗ trợ tùy chọn `?from=YYYY-MM-DD&to=YYYY-MM-DD` kèm phân trang). `POST /meals` dùng chung cơ chế `foodId` nullable + `customFood` inline. Cho phép nhiều bản ghi `meals` cùng `mealType` trong 1 ngày (giữ `image_object_key` riêng và `UNIQUE(food_analysis_id)`); UI gộp theo 4 thẻ cố định. `PATCH` sửa khẩu phần 1 món lẻ; `DELETE /meals/{mealId}/items/{itemId}` tính lại tổng và `daily_summaries`, nếu là món cuối cùng thì tự xóa luôn `meals` + ảnh S3 (`NFR-020`). |
@@ -65,7 +65,7 @@
     "imageUrl": "https://s3.../meals/{user_id}/{meal_id}.jpg?X-Amz-Expires=900",
     "totalKcal": 512,
     "totalProteinG": 24.5,
-    "totalCarbG": 68.0,
+    "totalCarbsG": 68.0,
     "totalFatG": 15.2,
     "dailySummary": {
       "intakeKcal": 1240,
@@ -126,6 +126,7 @@
   }
 }
 ```
+- *Ghi chú:* Trường `initialSetup` có thể để `null` hoặc lược bỏ. Hợp đồng API chốt dùng thống nhất `birthDate` (`YYYY-MM-DD`) thay cho `age`; giao diện `ProfileSetupScreen.kt` và model `UserProfile` đã thu thập `birthDate` và tự suy ra `age` để tính BMR.
 
 ### 4. Xóa 1 món ăn lẻ trong bữa (`DELETE /api/v1/meals/{mealId}/items/{itemId}`)
 - **Response (`200 OK`):**
@@ -144,7 +145,7 @@
   }
 }
 ```
-- *Ghi chú:* Nếu `mealDeleted == false`, `data` trả kèm `totalKcal`, `totalProteinG`, `totalCarbG`, `totalFatG` mới của bữa ăn.
+- *Ghi chú:* Nếu `mealDeleted == false`, `data` trả kèm `totalKcal`, `totalProteinG`, `totalCarbsG`, `totalFatG` mới của bữa ăn.
 
 ### 5. Dòng thời gian hợp nhất nhật ký sức khỏe (`GET /api/v1/journal?type=ALL&page=0&size=20` — `UC-07`)
 - **Response (`200 OK`):**
@@ -194,24 +195,25 @@
       "dynamicTargetKcal": 1759,
       "intakeKcal": 1240,
       "remainingKcal": 519,
+      "minCalorieFloorKcal": 1500,
       "calorieFloorMode": "WARN",
       "floorWarning": false
     },
-    "currentMacros": { "proteinG": 82.0, "carbG": 140.0, "fatG": 38.0 },
-    "targetMacros": { "proteinG": 130.0, "carbG": 190.0, "fatG": 52.0 },
+    "currentMacros": { "proteinG": 82.0, "carbsG": 140.0, "fatG": 38.0 },
+    "targetMacros": { "proteinG": 130.0, "carbsG": 190.0, "fatG": 52.0 },
     "mealsSummary": [
       { "mealType": "BREAKFAST", "totalKcal": 420, "itemCount": 2 },
       { "mealType": "LUNCH", "totalKcal": 820, "itemCount": 3 }
     ],
     "workoutsSummary": [
-      { "id": "uuid-ws-1", "title": "Chạy bộ", "durationMinutes": 60, "burnKcal": 350 }
+      { "id": "uuid-ws-1", "title": "Chạy bộ", "startedAt": "2026-12-21T10:30:00Z", "durationMinutes": 60, "intensity": "MODERATE", "burnKcal": 350 }
     ],
     "dailyInsight": null
   },
   "timestamp": "2026-12-21T15:39:00Z"
 }
 ```
-- *Ghi chú:* `dailyInsight` để nullable, chỉ có dữ liệu nếu người dùng đã bấm tạo insight thủ công (`POST /coach/daily-insight`).
+- *Ghi chú:* `dailyInsight` để nullable, chỉ có dữ liệu nếu người dùng đã bấm tạo insight thủ công (`POST /coach/daily-insight`); `minCalorieFloorKcal` phục vụ hiển thị ngưỡng sàn trên `CalorieBalanceCard`; `startedAt` (UTC) và `intensity` (`LIGHT | MODERATE | VIGOROUS`) phục vụ `WorkoutCard` trên `HomeScreen.kt`.
 
 ### 7. Lịch sử cân nặng (`GET /api/v1/weights?range=1m` — `UC-08`)
 - **Response (`200 OK`):**
@@ -258,7 +260,5 @@
 | 422 | `AI_FOOD_NOT_RECOGNIZED` | Ảnh mờ hoặc không nhận diện được món ăn (`NFR-012`) |
 | 503 | `AI_SERVICE_UNAVAILABLE` | Cả AI Primary và Fallback đều lỗi/timeout (`NFR-013`, `NFR-014b`) |
 
-## Ghi chú đồng bộ cần chốt khi triển khai Backend
-1. **Nhất quán tên field `carb*` vs `carbs*`:** Mẫu SRS dùng `totalCarbG`, `carbG` (số ít) ở trang 49 & 51 nhưng dùng `carbsPer100g` (số nhiều) ở `customFood` trang 48 và model Android (`carbsG`). Cần chốt 1 quy ước duy nhất khi viết OpenAPI/DTO Backend.
-2. **Bổ sung field hiển thị cho `GET /dashboard/daily`:** Cân nhắc trả thêm `minCalorieFloorKcal` trong `energySnapshot` (để `CalorieBalanceCard` hiển thị đúng ngưỡng sàn Nam/Nữ `1500`/`1200 kcal`) và `startedAt` (hoặc `timeLabel`) + `intensity` (`LIGHT | MODERATE | VIGOROUS`) trong `workoutsSummary[]` (để khớp `WorkoutCard` trên `HomeScreen`).
-3. **Quy ước `age` vs `birthDate`:** UI `ProfileSetupScreen` hiện thu thập `age: Int`, trong khi mẫu DTO `register`/`profile` dùng `birthDate`. Cần chốt hỗ trợ nhận `age` (quy đổi tạm sang `birth_date` khi `birthDate == null`) và trả kèm `age` tính sẵn, hoặc cập nhật UI chọn ngày/năm sinh.
+## Trạng thái đồng bộ hợp đồng API & Client
+- Toàn bộ các điểm DTO đã chốt (`carbs*`, `minCalorieFloorKcal`, `startedAt`/`intensity` trong `GET /dashboard/daily`, `POST /auth/forget_password` đánh dấu `(Deferred)`, và `birthDate` ISO-8601 `yyyy-MM-dd`) đã đồng bộ giữa SRS, `docs/api-contract.md` và mã nguồn Android (`ProfileSetupScreen.kt`, `UserProfile`, `ValidationRules`). Khi triển khai Backend, chỉ cần lưu `birth_date` và tùy chọn trả kèm `age` tính sẵn.

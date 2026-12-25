@@ -9,7 +9,7 @@ Trước khi tạo hoặc sửa bất kỳ màn hình/code Android nào, bắt b
 - `applicationId` / package gốc: `com.aihealthy.app` (ưu tiên hơn tên gợi ý `com.aihealthy` trong handoff doc).
 - `minSdk = 26`.
 - Design direction: **Vibrant Health** (Material 3, edge-to-edge, touch target ≥ 48dp, hỗ trợ font scale).
-- 5 tab điều hướng chính: `Home`, `Nutrition`, `Activity`, `Progress`, `Profile` + `Food Scanner` (FAB/CTA) + `AI Coach` (entry từ Home/Profile).
+- 4 tab điều hướng đáy (`Home`, `Nutrition`, `Activity`, `Progress`) + nút Quét ảnh trung tâm (`Food Scanner`) + nút nổi `AI Coach` (FAB) + `Profile` truy cập từ header `Home`.
 
 ## Ràng buộc kiến trúc bắt buộc
 - Tách tầng rõ ràng: `feature/` (UI + ViewModel) → `domain/` (usecase/interface) → `data/` (repository/remote/local).

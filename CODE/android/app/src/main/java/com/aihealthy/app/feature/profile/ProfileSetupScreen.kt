@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
@@ -65,6 +66,7 @@ import com.aihealthy.app.core.components.InfoCard
 import com.aihealthy.app.core.components.InlineBanner
 import com.aihealthy.app.core.components.MascotIllustration
 import com.aihealthy.app.core.components.MascotType
+import com.aihealthy.app.core.components.PastOrTodayDatePickerDialog
 import com.aihealthy.app.core.components.PrimaryButton
 import com.aihealthy.app.core.components.ScreenWorld
 import com.aihealthy.app.core.components.SecondaryButton
@@ -82,6 +84,7 @@ import com.aihealthy.app.domain.model.FitnessGoal
 import com.aihealthy.app.domain.model.UserProfile
 import com.aihealthy.app.domain.usecase.EnergyCalculations
 import com.aihealthy.app.domain.usecase.ValidationRules
+import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -103,7 +106,8 @@ fun ProfileSetupScreen(
 ) {
     var step by remember { mutableIntStateOf(1) }
     var fullName by remember { mutableStateOf(if (isOnboardingFlow) "" else initialProfile.fullName) }
-    var ageText by remember { mutableStateOf(initialProfile.age.toString()) }
+    var birthDate by remember { mutableStateOf(initialProfile.birthDate) }
+    var showBirthDatePicker by remember { mutableStateOf(false) }
     var sex by remember { mutableStateOf(initialProfile.sex) }
     var heightText by remember { mutableStateOf(initialProfile.heightCm.toString()) }
     var weightText by remember { mutableStateOf(String.format(Locale.US, "%.1f", initialProfile.currentWeightKg)) }
@@ -112,12 +116,12 @@ fun ProfileSetupScreen(
     var goal by remember { mutableStateOf(initialProfile.goal) }
 
     var nameError by remember { mutableStateOf<String?>(null) }
-    var ageError by remember { mutableStateOf<String?>(null) }
+    var birthDateError by remember { mutableStateOf<String?>(null) }
     var heightError by remember { mutableStateOf<String?>(null) }
     var weightError by remember { mutableStateOf<String?>(null) }
     var targetWeightError by remember { mutableStateOf<String?>(null) }
 
-    val parsedAge = ageText.toIntOrNull()
+    val parsedAge = ValidationRules.calculateAge(birthDate)
     val parsedHeight = heightText.toIntOrNull()
     val parsedWeight = weightText.replace(",", ".").toDoubleOrNull()
     val parsedTargetWeight = targetWeightText.replace(",", ".").toDoubleOrNull()
@@ -142,10 +146,8 @@ fun ProfileSetupScreen(
         return when (step) {
             1 -> {
                 nameError = if (fullName.trim().length < 2) "Vui lòng nhập tên (tối thiểu 2 ký tự)" else null
-                ageError = if (parsedAge == null || parsedAge !in ValidationRules.AGE_MIN..ValidationRules.AGE_MAX) {
-                    "Tuổi hợp lệ từ ${ValidationRules.AGE_MIN} đến ${ValidationRules.AGE_MAX}"
-                } else null
-                nameError == null && ageError == null
+                birthDateError = ValidationRules.validateBirthDate(birthDate)
+                nameError == null && birthDateError == null
             }
             2 -> {
                 heightError = if (parsedHeight == null || parsedHeight !in ValidationRules.HEIGHT_CM_MIN..ValidationRules.HEIGHT_CM_MAX) {
@@ -163,7 +165,7 @@ fun ProfileSetupScreen(
 
     fun buildResultProfile(): UserProfile = initialProfile.copy(
         fullName = fullName.trim().ifBlank { initialProfile.fullName },
-        age = safeAge,
+        birthDate = birthDate,
         sex = sex,
         heightCm = safeHeight,
         currentWeightKg = safeWeight,
@@ -183,6 +185,20 @@ fun ProfileSetupScreen(
         3 -> ScreenWorld.ACTIVITY
         4 -> ScreenWorld.PROFILE
         else -> ScreenWorld.AUTH
+    }
+
+    if (showBirthDatePicker) {
+        val today = remember { LocalDate.now() }
+        PastOrTodayDatePickerDialog(
+            initialIsoDate = birthDate,
+            minIsoDate = remember(today) { today.minusYears(ValidationRules.AGE_MAX.toLong()).toString() },
+            maxIsoDate = remember(today) { today.minusYears(ValidationRules.AGE_MIN.toLong()).toString() },
+            onDateSelected = { selectedIso ->
+                birthDate = selectedIso
+                birthDateError = ValidationRules.validateBirthDate(selectedIso)
+            },
+            onDismiss = { showBirthDatePicker = false }
+        )
     }
 
     AiHealthyBackground(world = world, modifier = modifier) {
@@ -364,20 +380,76 @@ fun ProfileSetupScreen(
                                     }
                                 }
                                 item {
-                                    AppTextField(
-                                        value = ageText,
-                                        onValueChange = {
-                                            if (it.length <= 3 && it.all(Char::isDigit)) {
-                                                ageText = it
-                                                ageError = null
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(
+                                            text = "Ngày sinh",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = AiHealthyColors.TextPrimary
+                                        )
+                                        val birthDateInteraction = remember { MutableInteractionSource() }
+                                        Surface(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .pressScale(birthDateInteraction, pressedScale = 0.98f)
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .clickable(
+                                                    interactionSource = birthDateInteraction,
+                                                    indication = androidx.compose.material3.ripple(),
+                                                    onClick = { showBirthDatePicker = true }
+                                                ),
+                                            shape = RoundedCornerShape(16.dp),
+                                            color = AiHealthyColors.Surface,
+                                            border = BorderStroke(
+                                                width = 1.dp,
+                                                color = if (birthDateError != null) AiHealthyColors.Error else AiHealthyColors.Border
+                                            )
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.CalendarMonth,
+                                                        contentDescription = null,
+                                                        tint = AiHealthyColors.PrimaryDark
+                                                    )
+                                                    Column {
+                                                        Text(
+                                                            text = ValidationRules.formatFullDate(birthDate),
+                                                            style = MaterialTheme.typography.titleMedium.tabular(),
+                                                            color = AiHealthyColors.TextPrimary
+                                                        )
+                                                        if (parsedAge != null) {
+                                                            Text(
+                                                                text = "$parsedAge tuổi (tự động tính)",
+                                                                style = MaterialTheme.typography.bodySmall.tabular(),
+                                                                color = AiHealthyColors.TextSecondary
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                Text(
+                                                    text = "Đổi ngày",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = AiHealthyColors.PrimaryDark
+                                                )
                                             }
-                                        },
-                                        label = "Tuổi",
-                                        placeholder = "Ví dụ: 24",
-                                        supportingText = "Nhập từ 13 đến 100 tuổi.",
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                                        errorMessage = ageError
-                                    )
+                                        }
+                                        Text(
+                                            text = birthDateError
+                                                ?: "Độ tuổi hợp lệ từ ${ValidationRules.AGE_MIN} đến ${ValidationRules.AGE_MAX} tuổi. Bấm biểu tượng bút chì trong lịch nếu muốn nhập năm nhanh.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (birthDateError != null) AiHealthyColors.Error else AiHealthyColors.TextMuted,
+                                            modifier = Modifier.padding(horizontal = 4.dp)
+                                        )
+                                    }
                                 }
                                 item {
                                     InlineBanner(

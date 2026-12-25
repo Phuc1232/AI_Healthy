@@ -72,4 +72,4 @@
 - **Rủi ro đã biết:** Sai lệch ước tính khẩu phần từ AI Vision; phụ thuộc quota/timeout nhà cung cấp AI bên ngoài (`NFR-014a`, `NFR-014b`); rủi ro rò rỉ ảnh riêng tư nếu không dùng presigned URL & lifecycle policy đúng cách (`NFR-019`, `NFR-020`).
 - **Phần chưa hoàn thiện:** Chưa nối API thật trên Android (`data/remote/` đang trống, vẫn dùng `DemoUiDataSource`), chưa có mã nguồn/build scripts `backend/` & `ai-orchestrator/`, chưa có Flyway migrations, seed data ~100–200 món Việt, bộ dữ liệu 20–30 kịch bản kiểm thử G-Eval, và chưa `git init`.
 - **Hạng mục hoãn sang giai đoạn sau:** Endpoint `POST /auth/forget_password` (đã xác nhận hoãn để triển khai sau; chi tiết ghi trong `docs/api-contract.md`).
-- **Quyết định còn mở trước khi code sâu:** Chốt phiên bản Spring Boot, thư viện Python, bộ 20–30 kịch bản G-Eval chi tiết và thống nhất vài điểm DTO nhỏ đã ghi ở cuối `docs/api-contract.md` (`carb*` vs `carbs*`, `age` vs `birthDate`, field bổ sung cho `GET /dashboard/daily`).
+- **Quyết định còn mở trước khi code sâu:** Chốt phiên bản Spring Boot, thư viện Python và bộ 20–30 kịch bản kiểm thử G-Eval chi tiết.

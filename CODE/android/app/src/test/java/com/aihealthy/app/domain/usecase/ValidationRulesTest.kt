@@ -9,6 +9,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
 
 class ValidationRulesTest {
 
@@ -64,5 +65,20 @@ class ValidationRulesTest {
         assertEquals(-500, FitnessGoal.LOSE_WEIGHT.defaultDeltaKcal)
         assertEquals(1500, ValidationRules.defaultMinCalorieFloorKcal(BiologicalSex.MALE))
         assertEquals(1200, ValidationRules.defaultMinCalorieFloorKcal(BiologicalSex.FEMALE))
+    }
+
+    @Test
+    fun `calculateAge and validateBirthDate handle birthday boundaries`() {
+        val today = LocalDate.of(2026, 12, 25)
+        assertEquals(24, ValidationRules.calculateAge("2002-05-15", today))
+        assertEquals(13, ValidationRules.calculateAge("2013-12-25", today))
+        assertEquals(12, ValidationRules.calculateAge("2013-12-26", today))
+        assertNull(ValidationRules.calculateAge("2027-01-01", today))
+        assertNull(ValidationRules.calculateAge("invalid", today))
+
+        assertNull(ValidationRules.validateBirthDate("2013-12-25", today))
+        assertNotNull(ValidationRules.validateBirthDate("2013-12-26", today))
+        assertNull(ValidationRules.validateBirthDate("1926-12-25", today))
+        assertNotNull(ValidationRules.validateBirthDate("1925-12-24", today))
     }
 }
