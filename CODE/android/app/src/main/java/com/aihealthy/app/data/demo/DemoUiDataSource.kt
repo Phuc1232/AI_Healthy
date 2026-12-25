@@ -239,11 +239,11 @@ object DemoUiDataSource {
     )
 
     val sampleJournalEntries = listOf(
-        JournalEntry("j1", "06:15", "Chạy bộ ngoài trời", "35 phút · Net MET", 235, JournalEntryType.ACTIVITY),
-        JournalEntry("j2", "07:20", "Phở gà ta (ít bánh)", "Bữa sáng · 1 tô vừa", 390, JournalEntryType.FOOD),
-        JournalEntry("j3", "12:10", "Cơm gạo lứt + Ức gà + Rau", "Bữa trưa · 3 món", 555, JournalEntryType.FOOD),
-        JournalEntry("j4", "15:40", "Sữa chua Hy Lạp & việt quất", "Bữa phụ · 1 hộp", 240, JournalEntryType.FOOD),
-        JournalEntry("j5", "17:30", "Yoga phục hồi", "49 phút · Net MET", 85, JournalEntryType.ACTIVITY)
+        JournalEntry("j1", "06:15", "Chạy bộ ngoài trời", "35 phút · Net MET", -235, JournalEntryType.ACTIVITY, sourceId = "w1"),
+        JournalEntry("j2", "07:20", "Phở gà ta (ít bánh)", "Bữa sáng · 1 tô vừa", +390, JournalEntryType.FOOD, sourceId = "f1", mealType = MealType.BREAKFAST),
+        JournalEntry("j3", "12:10", "Cơm gạo lứt + Ức gà + Rau", "Bữa trưa · 3 món", +555, JournalEntryType.FOOD, mealType = MealType.LUNCH),
+        JournalEntry("j4", "15:40", "Sữa chua Hy Lạp & việt quất", "Bữa phụ · 1 hộp", +240, JournalEntryType.FOOD, sourceId = "f5", mealType = MealType.SNACK),
+        JournalEntry("j5", "17:30", "Yoga phục hồi", "49 phút · Net MET", -85, JournalEntryType.ACTIVITY, sourceId = "w2")
     )
 
     val sampleFoodCatalog = listOf(

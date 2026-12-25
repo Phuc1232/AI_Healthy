@@ -71,8 +71,84 @@ data class FoodItem(
     val kcal: Int,
     val macros: MacroNutrients,
     val isAiEstimated: Boolean = false,
-    val isMissingNutrition: Boolean = false
-)
+    val isMissingNutrition: Boolean = false,
+    val unitLabel: String? = null,
+    val unitQuantity: Double? = null,
+    val unitOptions: List<FoodUnitOption> = emptyList(),
+    val kcalPer100g: Double? = null,
+    val proteinPer100g: Double? = null,
+    val carbsPer100g: Double? = null,
+    val fatPer100g: Double? = null
+) {
+    /**
+     * Converts a saved FoodItem back into a [DetectedFoodDraft] for editing in FoodDraftEditorSheet (FR-015).
+     * Prefers stored unit/per-100g metadata; falls back to [fallbackCatalog] unit options or derived per-100g values.
+     */
+    fun toDraft(fallbackCatalog: List<CatalogFoodItem> = emptyList()): DetectedFoodDraft {
+        val matchedCatalog = fallbackCatalog.firstOrNull { it.name.equals(name, ignoreCase = true) }
+        val resolvedUnits = unitOptions.ifEmpty { matchedCatalog?.unitOptions.orEmpty() }
+        val selectedIdx = if (unitLabel != null) {
+            resolvedUnits.indexOfFirst { it.label.equals(unitLabel, ignoreCase = true) }
+        } else {
+            -1
+        }
+        val safeGrams = grams.coerceAtLeast(1.0)
+        val resolvedQty = when {
+            selectedIdx >= 0 && unitQuantity != null -> unitQuantity
+            selectedIdx >= 0 -> grams / resolvedUnits[selectedIdx].gramsPerUnit.coerceAtLeast(1.0)
+            else -> 1.0
+        }
+        val factor = 100.0 / safeGrams
+        return DetectedFoodDraft(
+            id = id,
+            name = name,
+            grams = grams,
+            unitOptions = resolvedUnits,
+            selectedUnitIndex = selectedIdx,
+            selectedUnitQuantity = resolvedQty,
+            kcalPer100g = kcalPer100g ?: if (!isMissingNutrition) kcal * factor else null,
+            proteinPer100g = proteinPer100g ?: if (!isMissingNutrition) macros.proteinG * factor else null,
+            carbsPer100g = carbsPer100g ?: if (!isMissingNutrition) macros.carbsG * factor else null,
+            fatPer100g = fatPer100g ?: if (!isMissingNutrition) macros.fatG * factor else null,
+            confidenceLabel = if (isAiEstimated) "AI đã ước tính" else "Đã chỉnh sửa tay",
+            isManuallyEdited = !isAiEstimated
+        )
+    }
+
+    companion object {
+        fun fromDraft(
+            draft: DetectedFoodDraft,
+            id: String = draft.id,
+            isAiEstimated: Boolean = !draft.isManuallyEdited
+        ): FoodItem {
+            val computedKcal = draft.kcalPer100g?.let {
+                Math.round((it * draft.grams) / 100.0).toInt()
+            } ?: 0
+            val activeUnit = draft.activeUnit
+            return FoodItem(
+                id = id,
+                name = draft.name,
+                portionLabel = draft.portionDisplayLabel,
+                grams = draft.grams,
+                kcal = computedKcal,
+                macros = MacroNutrients(
+                    proteinG = draft.proteinPer100g?.let { (it * draft.grams) / 100.0 } ?: 0.0,
+                    carbsG = draft.carbsPer100g?.let { (it * draft.grams) / 100.0 } ?: 0.0,
+                    fatG = draft.fatPer100g?.let { (it * draft.grams) / 100.0 } ?: 0.0
+                ),
+                isAiEstimated = isAiEstimated,
+                isMissingNutrition = !draft.hasCompleteNutrition,
+                unitLabel = activeUnit?.label,
+                unitQuantity = activeUnit?.let { draft.selectedUnitQuantity },
+                unitOptions = draft.unitOptions,
+                kcalPer100g = draft.kcalPer100g,
+                proteinPer100g = draft.proteinPer100g,
+                carbsPer100g = draft.carbsPer100g,
+                fatPer100g = draft.fatPer100g
+            )
+        }
+    }
+}
 
 @Immutable
 data class MealGroup(
@@ -185,10 +261,15 @@ data class JournalEntry(
     val timeLabel: String,
     val title: String,
     val subtitle: String,
-    val kcal: Int,
+    /** Signed energy delta matching API DTO #5: positive = food intake, negative = exercise burn. */
+    val kcalDelta: Int,
     val type: JournalEntryType,
-    val isEstimated: Boolean = true
-)
+    val isEstimated: Boolean = true,
+    val sourceId: String? = null,
+    val mealType: MealType? = null
+) {
+    val kcal: Int get() = kotlin.math.abs(kcalDelta)
+}
 
 enum class JournalEntryType(val label: String) {
     FOOD("Ăn uống"),

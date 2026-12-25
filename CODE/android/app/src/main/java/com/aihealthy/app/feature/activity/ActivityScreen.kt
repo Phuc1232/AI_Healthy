@@ -2,7 +2,6 @@ package com.aihealthy.app.feature.activity
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -115,7 +114,6 @@ fun ActivityScreen(
     }
     val listState = rememberLazyListState()
     val entranceClock = remember { Animatable(0f) }
-    val heroMountFactor = remember { Animatable(0f) }
     val density = LocalDensity.current
     val liftPx = with(density) { 14.dp.toPx() }
     val collapseRangePx = with(density) { 240.dp.toPx() }
@@ -128,20 +126,6 @@ fun ActivityScreen(
             animationSpec = tween(durationMillis = 680, easing = LinearEasing)
         )
     }
-    LaunchedEffect(Unit) {
-        heroMountFactor.snapTo(0f)
-        heroMountFactor.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(durationMillis = 620, easing = AiHealthyMotion.EmphasizedEasing)
-        )
-    }
-
-    val animatedExerciseBurn by animateIntAsState(
-        targetValue = state.totalExerciseBurnKcal,
-        animationSpec = tween(durationMillis = 380, easing = AiHealthyMotion.EmphasizedEasing),
-        label = "exerciseBurnCounter"
-    )
-    val displayedBurn = (animatedExerciseBurn * heroMountFactor.value).roundToInt()
 
     AiHealthyBackground(world = ScreenWorld.ACTIVITY, modifier = modifier) {
     LazyColumn(

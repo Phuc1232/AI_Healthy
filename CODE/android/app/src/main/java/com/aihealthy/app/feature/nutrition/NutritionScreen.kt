@@ -90,15 +90,16 @@ fun NutritionScreen(
     onNextDay: () -> Unit,
     onScanFood: () -> Unit,
     onAddFoodToMeal: (MealType, FoodItem) -> Unit,
+    onUpdateFoodInMeal: (MealType, FoodItem) -> Unit = { _, _ -> },
     onCreateCustomFood: (CatalogFoodItem) -> Unit = {},
     onDeleteCustomFood: (CatalogFoodItem) -> Unit = {},
-    onFoodClick: (FoodItem) -> Unit,
     onConfirmDeleteFood: (MealType, FoodItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var pendingDelete by remember { mutableStateOf<Pair<MealType, FoodItem>?>(null) }
     var activeMealForSearch by remember { mutableStateOf<MealType?>(null) }
     var pendingDraftForPortion by remember { mutableStateOf<Pair<MealType, DetectedFoodDraft>?>(null) }
+    var editingSavedItem by remember { mutableStateOf<Pair<MealType, FoodItem>?>(null) }
 
     activeMealForSearch?.let { targetMeal ->
         FoodSearchSheet(
@@ -119,26 +120,29 @@ fun NutritionScreen(
             initialDraft = draft,
             onDismiss = { pendingDraftForPortion = null },
             onSave = { finalized ->
-                val kcal = finalized.kcalPer100g?.let {
-                    EnergyCalculations.scalePer100g(it, finalized.grams).roundToInt()
-                } ?: 0
-                val foodItem = FoodItem(
+                val foodItem = FoodItem.fromDraft(
+                    draft = finalized,
                     id = finalized.id,
-                    name = finalized.name,
-                    portionLabel = finalized.portionDisplayLabel,
-                    grams = finalized.grams,
-                    kcal = kcal,
-                    macros = EnergyCalculations.calculateMacrosForGrams(
-                        finalized.proteinPer100g,
-                        finalized.carbsPer100g,
-                        finalized.fatPer100g,
-                        finalized.grams
-                    ),
-                    isAiEstimated = false,
-                    isMissingNutrition = !finalized.hasCompleteNutrition
+                    isAiEstimated = false
                 )
                 onAddFoodToMeal(targetMeal, foodItem)
                 pendingDraftForPortion = null
+            }
+        )
+    }
+
+    editingSavedItem?.let { (targetMeal, originalItem) ->
+        FoodDraftEditorSheet(
+            initialDraft = originalItem.toDraft(state.foodCatalog),
+            onDismiss = { editingSavedItem = null },
+            onSave = { updatedDraft ->
+                val updated = FoodItem.fromDraft(
+                    draft = updatedDraft,
+                    id = originalItem.id,
+                    isAiEstimated = !updatedDraft.isManuallyEdited
+                )
+                onUpdateFoodInMeal(targetMeal, updated)
+                editingSavedItem = null
             }
         )
     }
@@ -380,7 +384,7 @@ fun NutritionScreen(
                     MealCard(
                         mealGroup = mealGroup,
                         onAddFood = { activeMealForSearch = mealGroup.type },
-                        onFoodClick = onFoodClick,
+                        onFoodClick = { item -> editingSavedItem = mealGroup.type to item },
                         onDeleteFood = { item -> pendingDelete = mealGroup.type to item },
                         modifier = Modifier
                             .animateItem(
@@ -418,7 +422,6 @@ private fun NutritionScreenPreview() {
             onNextDay = {},
             onScanFood = {},
             onAddFoodToMeal = { _, _ -> },
-            onFoodClick = {},
             onConfirmDeleteFood = { _, _ -> }
         )
     }

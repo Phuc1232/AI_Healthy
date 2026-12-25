@@ -28,7 +28,7 @@
 |---|---|---|
 | Build Android Debug APK | `.\android\gradlew.bat -p android assembleDebug` | Output tại `android/app/build/outputs/apk/debug/app-debug.apk` (đã có file build sẵn `0.1.0-ui`) |
 | Build Android Release APK | `.\android\gradlew.bat -p android assembleRelease` | Chưa cấu hình `signingConfigs`, `isMinifyEnabled = false` |
-| Android Unit Tests | `.\android\gradlew.bat -p android testDebugUnitTest` | Chưa chạy lại trong phiên này (`Not run`) |
+| Android Unit Tests | `.\android\gradlew.bat -p android testDebugUnitTest` | Đã xác minh **PASS** ngày `2026-12-25` (`BUILD SUCCESSFUL` — `ValidationRulesTest`, `EnergyCalculationsTest`, `TopLevelBackStackTest`) |
 | Backend / AI Orchestrator | *Chưa khởi tạo* | Chờ thêm `build.gradle.kts` (`backend/`) và dependency file (`ai-orchestrator/`) |
 | Run dev | *Chưa khởi tạo* | Chờ thêm `infra/docker/` cho PostgreSQL và entry points |
 | Build | *Chưa khởi tạo* | Chưa có file build |

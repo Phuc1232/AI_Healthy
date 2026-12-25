@@ -43,7 +43,10 @@ import kotlinx.serialization.Serializable
 // Secondary screens
 @Serializable data object FoodScannerRoute : AiHealthyRoute
 @Serializable data class FoodConfirmationRoute(val analysisId: String) : AiHealthyRoute
-@Serializable data class WorkoutDetailRoute(val workoutId: String? = null) : AiHealthyRoute
+@Serializable data class WorkoutDetailRoute(
+    val workoutId: String? = null,
+    val exerciseId: String? = null
+) : AiHealthyRoute
 @Serializable data object HealthJournalRoute : AiHealthyRoute
 @Serializable data object AiCoachRoute : AiHealthyRoute
 @Serializable data object SettingsRoute : AiHealthyRoute

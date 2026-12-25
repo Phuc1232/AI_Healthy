@@ -33,6 +33,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.metadata
 import androidx.navigation3.ui.NavDisplay
 import com.aihealthy.app.core.components.AiHealthyBottomBar
+import com.aihealthy.app.core.components.ConfirmDialog
 import com.aihealthy.app.core.components.FloatingAiCoachButton
 import com.aihealthy.app.core.design.colors.AiHealthyColors
 import com.aihealthy.app.core.design.motion.AiHealthyMotion
@@ -58,8 +59,9 @@ import com.aihealthy.app.domain.model.AiConversationSummary
 import com.aihealthy.app.domain.model.CatalogFoodItem
 import com.aihealthy.app.domain.model.ChatMessage
 import com.aihealthy.app.domain.model.DetectedFoodDraft
-import com.aihealthy.app.domain.model.ExerciseCatalogItem
 import com.aihealthy.app.domain.model.FoodItem
+import com.aihealthy.app.domain.model.JournalEntry
+import com.aihealthy.app.domain.model.JournalEntryType
 import com.aihealthy.app.domain.model.MacroNutrients
 import com.aihealthy.app.domain.model.MealType
 import com.aihealthy.app.domain.model.WeightRecord
@@ -73,6 +75,7 @@ import com.aihealthy.app.feature.auth.AuthScreen
 import com.aihealthy.app.feature.dashboard.HomeScreen
 import com.aihealthy.app.feature.dashboard.HomeUiState
 import com.aihealthy.app.feature.foodconfirmation.FoodConfirmationScreen
+import com.aihealthy.app.feature.foodconfirmation.FoodDraftEditorSheet
 import com.aihealthy.app.feature.foodscanner.FoodScannerPhase
 import com.aihealthy.app.feature.foodscanner.FoodScannerScreen
 import com.aihealthy.app.feature.journal.HealthJournalScreen
@@ -120,8 +123,9 @@ fun AiHealthyApp() {
     var isGeneratingInsight by remember { mutableStateOf(false) }
     val drafts = remember { mutableStateListOf(*DemoUiDataSource.sampleDetectedDrafts.toTypedArray()) }
     var draftMealType by remember { mutableStateOf(MealType.LUNCH) }
-    var pendingCatalogExercise by remember { mutableStateOf<ExerciseCatalogItem?>(null) }
     var pendingPhotoUri by rememberSaveable { mutableStateOf<String?>(null) }
+    var showAiConsentDialog by remember { mutableStateOf(false) }
+    var editingJournalFood by remember { mutableStateOf<Pair<MealType, FoodItem>?>(null) }
 
     var hasCameraPermission by remember {
         mutableStateOf(
@@ -198,6 +202,10 @@ fun AiHealthyApp() {
     val energySummary = EnergyCalculations.evaluateDailyEnergy(energySnapshot)
 
     fun openFoodScanner() {
+        if (!profile.aiImageConsentGranted) {
+            showAiConsentDialog = true
+            return
+        }
         scannerPhase = if (hasCameraPermission) FoodScannerPhase.Ready else FoodScannerPhase.PermissionDenied
         backStack.push(FoodScannerRoute)
     }
@@ -259,6 +267,47 @@ fun AiHealthyApp() {
     fun deleteCustomFoodFromCatalog(item: CatalogFoodItem) {
         foodCatalog.removeAll { it.id == item.id }
         showNotice("Đã xóa \"${item.name}\" khỏi danh mục cá nhân")
+    }
+
+    if (showAiConsentDialog) {
+        ConfirmDialog(
+            title = "Chưa bật đồng ý xử lý ảnh AI",
+            message = "Theo chính sách quyền riêng tư (NFR-018), tính năng Quét ảnh AI cần bạn đồng ý gửi ảnh món ăn tới dịch vụ AI để nhận diện. Ảnh tạm tự xóa sau 24 giờ nếu không xác nhận.",
+            confirmLabel = "Đồng ý & Quét ảnh",
+            dismissLabel = "Nhập thủ công",
+            onConfirm = {
+                profile = profile.copy(aiImageConsentGranted = true)
+                showAiConsentDialog = false
+                scannerPhase = if (hasCameraPermission) FoodScannerPhase.Ready else FoodScannerPhase.PermissionDenied
+                backStack.push(FoodScannerRoute)
+            },
+            onDismiss = {
+                showAiConsentDialog = false
+                backStack.popToTopLevel(NutritionRoute)
+            }
+        )
+    }
+
+    editingJournalFood?.let { (targetMeal, originalItem) ->
+        FoodDraftEditorSheet(
+            initialDraft = originalItem.toDraft(foodCatalog),
+            onDismiss = { editingJournalFood = null },
+            onSave = { updatedDraft ->
+                val mealIdx = meals.indexOfFirst { it.type == targetMeal }
+                if (mealIdx >= 0) {
+                    val updatedItem = FoodItem.fromDraft(
+                        draft = updatedDraft,
+                        id = originalItem.id,
+                        isAiEstimated = !updatedDraft.isManuallyEdited
+                    )
+                    meals[mealIdx] = meals[mealIdx].copy(
+                        items = meals[mealIdx].items.map { if (it.id == originalItem.id) updatedItem else it }
+                    )
+                    showNotice("Đã cập nhật ${updatedItem.name}")
+                }
+                editingJournalFood = null
+            }
+        )
     }
 
     BackHandler(enabled = backStack.backStack.size > 1) {
@@ -383,7 +432,6 @@ fun AiHealthyApp() {
                             ),
                             onAddMeal = { backStack.addTopLevel(NutritionRoute) },
                             onLogWorkout = {
-                                pendingCatalogExercise = null
                                 backStack.push(WorkoutDetailRoute())
                             },
                             onAskAi = { backStack.push(AiCoachRoute) },
@@ -416,9 +464,19 @@ fun AiHealthyApp() {
                                     showNotice("Đã thêm ${foodItem.name} vào ${mealType.label}")
                                 }
                             },
+                            onUpdateFoodInMeal = { mealType, updatedItem ->
+                                val idx = meals.indexOfFirst { it.type == mealType }
+                                if (idx >= 0) {
+                                    meals[idx] = meals[idx].copy(
+                                        items = meals[idx].items.map {
+                                            if (it.id == updatedItem.id) updatedItem else it
+                                        }
+                                    )
+                                    showNotice("Đã cập nhật ${updatedItem.name}")
+                                }
+                            },
                             onCreateCustomFood = ::addCustomFoodToCatalog,
                             onDeleteCustomFood = ::deleteCustomFoodFromCatalog,
-                            onFoodClick = { item -> showNotice("${item.name}: ${item.portionLabel} (${item.kcal} kcal)") },
                             onConfirmDeleteFood = { mealType, item ->
                                 val idx = meals.indexOfFirst { it.type == mealType }
                                 if (idx >= 0) {
@@ -518,24 +576,12 @@ fun AiHealthyApp() {
                             onConfirmSave = {
                                 val mealIdx = meals.indexOfFirst { it.type == draftMealType }
                                 if (mealIdx >= 0) {
+                                    val stamp = System.currentTimeMillis()
                                     val newItems = drafts.map { draft ->
-                                        val kcal = draft.kcalPer100g?.let {
-                                            EnergyCalculations.scalePer100g(it, draft.grams).roundToInt()
-                                        } ?: 0
-                                        FoodItem(
-                                            id = "saved-${draft.id}-${System.currentTimeMillis()}",
-                                            name = draft.name,
-                                            portionLabel = draft.portionDisplayLabel,
-                                            grams = draft.grams,
-                                            kcal = kcal,
-                                            macros = EnergyCalculations.calculateMacrosForGrams(
-                                                draft.proteinPer100g,
-                                                draft.carbsPer100g,
-                                                draft.fatPer100g,
-                                                draft.grams
-                                            ),
-                                            isAiEstimated = !draft.isManuallyEdited,
-                                            isMissingNutrition = !draft.hasCompleteNutrition
+                                        FoodItem.fromDraft(
+                                            draft = draft,
+                                            id = "saved-${draft.id}-$stamp",
+                                            isAiEstimated = !draft.isManuallyEdited
                                         )
                                     }
                                     meals[mealIdx] = meals[mealIdx].copy(items = meals[mealIdx].items + newItems)
@@ -562,14 +608,10 @@ fun AiHealthyApp() {
                                 eatBackRatio = profile.eatBackRatio
                             ),
                             onLogWorkoutClick = { catalogItem ->
-                                pendingCatalogExercise = catalogItem
-                                backStack.push(WorkoutDetailRoute(catalogItem?.id))
+                                backStack.push(WorkoutDetailRoute(workoutId = null, exerciseId = catalogItem?.id))
                             },
                             onEditWorkout = { workout ->
-                                pendingCatalogExercise = DemoUiDataSource.exerciseCatalog.firstOrNull {
-                                    it.name == workout.exerciseName
-                                }
-                                backStack.push(WorkoutDetailRoute(workout.id))
+                                backStack.push(WorkoutDetailRoute(workoutId = workout.id, exerciseId = null))
                             },
                             onConfirmDeleteWorkout = { workout ->
                                 workouts.removeAll { it.id == workout.id }
@@ -577,10 +619,17 @@ fun AiHealthyApp() {
                             }
                         )
                     }
-                    entry<WorkoutDetailRoute> {
+                    entry<WorkoutDetailRoute> { key ->
+                        val editingWorkout = key.workoutId?.let { id ->
+                            workouts.firstOrNull { it.id == id }
+                        }
+                        val initialExercise = key.exerciseId?.let { id ->
+                            DemoUiDataSource.exerciseCatalog.firstOrNull { it.id == id }
+                        }
                         WorkoutDetailScreen(
                             catalog = DemoUiDataSource.exerciseCatalog,
-                            initialExercise = pendingCatalogExercise,
+                            initialExercise = initialExercise,
+                            editingWorkout = editingWorkout,
                             weightRecords = weightHistory,
                             onBack = { backStack.pop() },
                             onUpdateWeightClick = {
@@ -588,33 +637,135 @@ fun AiHealthyApp() {
                             },
                             onSaveWorkout = { ex, duration, intensity, refWeight, workoutDateIso, time ->
                                 val burn = EnergyCalculations.calculateNetMetBurnKcal(ex.grossMet, refWeight, duration)
-                                workouts.add(
-                                    WorkoutLog(
-                                        id = "w-${System.currentTimeMillis()}",
-                                        exerciseName = ex.name,
-                                        category = ex.category,
-                                        timeLabel = time,
-                                        durationMinutes = duration,
-                                        intensity = intensity,
-                                        grossMet = ex.grossMet,
-                                        referenceWeightKg = refWeight,
-                                        estimatedBurnKcal = burn,
-                                        workoutDateIso = workoutDateIso
+                                if (editingWorkout != null) {
+                                    val idx = workouts.indexOfFirst { it.id == editingWorkout.id }
+                                    if (idx >= 0) {
+                                        workouts[idx] = editingWorkout.copy(
+                                            exerciseName = ex.name,
+                                            category = ex.category,
+                                            timeLabel = time,
+                                            durationMinutes = duration,
+                                            intensity = intensity,
+                                            grossMet = ex.grossMet,
+                                            referenceWeightKg = refWeight,
+                                            estimatedBurnKcal = burn,
+                                            workoutDateIso = workoutDateIso
+                                        )
+                                    }
+                                    showNotice("Đã cập nhật ${ex.name} ngày ${ValidationRules.formatShortDate(workoutDateIso)} (~$burn kcal)")
+                                } else {
+                                    workouts.add(
+                                        WorkoutLog(
+                                            id = "w-${System.currentTimeMillis()}",
+                                            exerciseName = ex.name,
+                                            category = ex.category,
+                                            timeLabel = time,
+                                            durationMinutes = duration,
+                                            intensity = intensity,
+                                            grossMet = ex.grossMet,
+                                            referenceWeightKg = refWeight,
+                                            estimatedBurnKcal = burn,
+                                            workoutDateIso = workoutDateIso
+                                        )
                                     )
-                                )
-                                showNotice("Đã ghi nhận ${ex.name} ngày ${ValidationRules.formatShortDate(workoutDateIso)} (~$burn kcal)")
+                                    showNotice("Đã ghi nhận ${ex.name} ngày ${ValidationRules.formatShortDate(workoutDateIso)} (~$burn kcal)")
+                                }
                                 backStack.pop()
                             }
                         )
                     }
                     entry<HealthJournalRoute> {
+                        // Live timeline built from session meals + workouts with signed kcalDelta
+                        val liveEntries = remember(meals.toList(), workouts.toList()) {
+                            val workoutItems = workouts.map { w ->
+                                JournalEntry(
+                                    id = "jw-${w.id}",
+                                    timeLabel = w.timeLabel,
+                                    title = w.exerciseName,
+                                    subtitle = "${w.durationMinutes} phút · ${w.intensity.label} · Net MET",
+                                    kcalDelta = -w.estimatedBurnKcal,
+                                    type = JournalEntryType.ACTIVITY,
+                                    isEstimated = true,
+                                    sourceId = w.id
+                                )
+                            }
+                            val mealItems = meals.flatMap { group ->
+                                val rawSuggested = group.type.suggestedTime.trim()
+                                val timeHint = when {
+                                    rawSuggested.isBlank() -> "—"
+                                    rawSuggested.first().isDigit() -> rawSuggested.substringBefore(" ")
+                                    else -> rawSuggested
+                                }
+                                group.items.map { item ->
+                                    JournalEntry(
+                                        id = "jf-${group.type.name}-${item.id}",
+                                        timeLabel = timeHint,
+                                        title = item.name,
+                                        subtitle = "${group.type.label} · ${item.portionLabel}",
+                                        kcalDelta = +item.kcal,
+                                        type = JournalEntryType.FOOD,
+                                        isEstimated = item.isAiEstimated,
+                                        sourceId = item.id,
+                                        mealType = group.type
+                                    )
+                                }
+                            }
+                            (workoutItems + mealItems).sortedBy { it.timeLabel }
+                        }
                         HealthJournalScreen(
                             dateLabel = energySnapshot.dateLabel,
-                            entries = DemoUiDataSource.sampleJournalEntries,
+                            entries = liveEntries,
+                            hasMore = false,
+                            isLoadingMore = false,
+                            onLoadMore = { showNotice("Đang ở bản xem trước UI (chưa nối phân trang API)") },
                             onBack = { backStack.pop() },
                             onPreviousDay = { showNotice("Đang ở bản xem trước UI") },
                             onNextDay = {},
-                            onEntryClick = { entry -> showNotice("${entry.title}: ${entry.kcal} kcal") }
+                            onEntryClick = { entry ->
+                                when (entry.type) {
+                                    JournalEntryType.ACTIVITY -> {
+                                        val wid = entry.sourceId
+                                        if (wid != null) {
+                                            backStack.push(WorkoutDetailRoute(workoutId = wid))
+                                        }
+                                    }
+                                    JournalEntryType.FOOD -> {
+                                        val mealType = entry.mealType
+                                        val itemId = entry.sourceId
+                                        val found = if (mealType != null && itemId != null) {
+                                            meals.firstOrNull { it.type == mealType }
+                                                ?.items
+                                                ?.firstOrNull { it.id == itemId }
+                                        } else null
+                                        if (mealType != null && found != null) {
+                                            editingJournalFood = mealType to found
+                                        } else {
+                                            showNotice("${entry.title}: ${entry.kcal} kcal")
+                                        }
+                                    }
+                                }
+                            },
+                            onDeleteEntry = { entry ->
+                                when (entry.type) {
+                                    JournalEntryType.ACTIVITY -> {
+                                        workouts.removeAll { it.id == entry.sourceId }
+                                        showNotice("Đã xóa ${entry.title}")
+                                    }
+                                    JournalEntryType.FOOD -> {
+                                        val mealType = entry.mealType
+                                        val itemId = entry.sourceId
+                                        if (mealType != null && itemId != null) {
+                                            val idx = meals.indexOfFirst { it.type == mealType }
+                                            if (idx >= 0) {
+                                                meals[idx] = meals[idx].copy(
+                                                    items = meals[idx].items.filterNot { it.id == itemId }
+                                                )
+                                                showNotice("Đã xóa ${entry.title}")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         )
                     }
                     entry<ProgressRoute> {

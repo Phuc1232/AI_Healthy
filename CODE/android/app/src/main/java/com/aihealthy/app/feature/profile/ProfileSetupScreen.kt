@@ -1,7 +1,6 @@
 package com.aihealthy.app.feature.profile
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -131,11 +130,6 @@ fun ProfileSetupScreen(
     val bmr = EnergyCalculations.calculateBmr(safeWeight, safeHeight, safeAge, sex)
     val baseTdee = EnergyCalculations.calculateBaseTdee(bmr, activityLevel)
     val estimatedDailyTarget = baseTdee + goal.defaultDeltaKcal
-    val animatedDailyTarget by animateIntAsState(
-        targetValue = estimatedDailyTarget,
-        animationSpec = tween(durationMillis = 360, easing = AiHealthyMotion.EmphasizedEasing),
-        label = "setupTargetKcalCounter"
-    )
     val effectiveMinFloorKcal = if (isOnboardingFlow) {
         ValidationRules.defaultMinCalorieFloorKcal(sex)
     } else {

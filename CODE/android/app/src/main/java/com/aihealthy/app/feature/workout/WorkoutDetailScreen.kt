@@ -82,6 +82,7 @@ import com.aihealthy.app.data.demo.DemoUiDataSource
 import com.aihealthy.app.domain.model.ExerciseCatalogItem
 import com.aihealthy.app.domain.model.WeightRecord
 import com.aihealthy.app.domain.model.WorkoutIntensity
+import com.aihealthy.app.domain.model.WorkoutLog
 import com.aihealthy.app.domain.usecase.EnergyCalculations
 import com.aihealthy.app.domain.usecase.ValidationRules
 import java.util.Locale
@@ -96,6 +97,7 @@ fun WorkoutDetailScreen(
     catalog: List<ExerciseCatalogItem>,
     initialExercise: ExerciseCatalogItem?,
     weightRecords: List<WeightRecord>,
+    editingWorkout: WorkoutLog? = null,
     onBack: () -> Unit,
     onUpdateWeightClick: () -> Unit = {},
     onSaveWorkout: (
@@ -108,12 +110,28 @@ fun WorkoutDetailScreen(
     ) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var selectedExercise by remember { mutableStateOf(initialExercise ?: catalog.firstOrNull()) }
-    var durationText by remember { mutableStateOf("30") }
-    var workoutDateIso by remember { mutableStateOf(ValidationRules.todayIso()) }
+    val isEditing = editingWorkout != null
+    val defaultExercise = remember(editingWorkout, initialExercise, catalog) {
+        editingWorkout?.let { w -> catalog.firstOrNull { it.name == w.exerciseName } }
+            ?: initialExercise
+            ?: catalog.firstOrNull()
+    }
+    var selectedExercise by remember(editingWorkout?.id, initialExercise?.id) {
+        mutableStateOf(defaultExercise)
+    }
+    var durationText by remember(editingWorkout?.id) {
+        mutableStateOf(editingWorkout?.durationMinutes?.toString() ?: "30")
+    }
+    var workoutDateIso by remember(editingWorkout?.id) {
+        mutableStateOf(editingWorkout?.workoutDateIso ?: ValidationRules.todayIso())
+    }
     var showDatePicker by remember { mutableStateOf(false) }
-    var timeLabel by remember { mutableStateOf("18:00") }
-    var intensity by remember { mutableStateOf(selectedExercise?.defaultIntensity ?: WorkoutIntensity.MODERATE) }
+    var timeLabel by remember(editingWorkout?.id) {
+        mutableStateOf(editingWorkout?.timeLabel ?: "18:00")
+    }
+    var intensity by remember(editingWorkout?.id, initialExercise?.id) {
+        mutableStateOf(editingWorkout?.intensity ?: defaultExercise?.defaultIntensity ?: WorkoutIntensity.MODERATE)
+    }
     var durationError by remember { mutableStateOf<String?>(null) }
     var isSaveMorphed by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
@@ -175,7 +193,7 @@ fun WorkoutDetailScreen(
             containerColor = Color.Transparent,
             topBar = {
                 AppTopBar(
-                    title = "Ghi nhận buổi tập",
+                    title = if (isEditing) "Cập nhật buổi tập" else "Ghi nhận buổi tập",
                     subtitle = "Net MET = (MET − 1) × kg × giờ",
                     onBackClick = onBack,
                     containerColor = Color.Transparent
@@ -194,10 +212,10 @@ fun WorkoutDetailScreen(
                             .padding(horizontal = AiHealthySpacing.ScreenHorizontal, vertical = 14.dp)
                     ) {
                         MorphingConfirmButton(
-                            text = if (resolvedWeightKg != null) {
-                                "Lưu buổi tập (~$animatedBurn kcal)"
-                            } else {
-                                "Cần cập nhật cân nặng trước"
+                            text = when {
+                                resolvedWeightKg == null -> "Cần cập nhật cân nặng trước"
+                                isEditing -> "Cập nhật buổi tập (~$animatedBurn kcal)"
+                                else -> "Lưu buổi tập (~$animatedBurn kcal)"
                             },
                             isConfirmed = isSaveMorphed,
                             leadingIcon = Icons.Rounded.Check,
